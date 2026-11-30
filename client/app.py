@@ -37,7 +37,7 @@ from .src.client_constants import UPLOAD_FOLDER, DOWNLOAD_FOLDER, MAX_CONT_LEN, 
     EXAMPLE_META, LADDER_DICT, STATIC_DIR, REPORT_COLUMNS, VM1_API_URL, VM1_CERT_PATH
 from .src.errors import secure_error
 from .src.tools import allowed_file, file2pdf, input2dnavi, get_result_files, move_dnavi_files
-from .src.users_saving import get_username, save_user
+from .src.users_saving import get_username, is_safe_username, is_valid_new_username, save_user
 
 ###############################################################################
 # CONFIGURE APP
@@ -68,7 +68,10 @@ HPI_PASS = os.environ.get("HPI_PASSWORD")
 SHARED_MAILBOX = os.environ.get("SHARED_MAILBOX")
 
 app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
-app.secret_key = "74352743t#+#´01230435¹^xvc1u"
+secret_key = os.environ.get("DNAVI_SECRET_KEY", "")
+if len(secret_key.strip()) < 32:
+    raise RuntimeError("Set DNAVI_SECRET_KEY to a securely generated secret of at least 32 characters.")
+app.config["SECRET_KEY"] = secret_key
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['DOWNLOAD_FOLDER'] = DOWNLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONT_LEN
@@ -79,8 +82,10 @@ class User(UserMixin):
 
 @login_manager.user_loader
 def user_loader(username):
+    if not is_safe_username(username):
+        return None
     db = SessionLocal()
-    user_record = db.query(UserDetails).filter_by(username=username).first()
+    user_record = db.query(UserDetails).filter_by(username=username, is_guest=False).first()
     db.close()
     if not user_record:
         return None
@@ -91,15 +96,14 @@ def user_loader(username):
 def request_loader(request):
     username = request.form.get('username')
     password = request.form.get('pw')
-    if not username or not password:
+    if not is_safe_username(username) or not password:
         return None
     db = SessionLocal()
-    user_record = db.query(UserDetails).filter_by(username=username).first()
+    user_record = db.query(UserDetails).filter_by(username=username, is_guest=False).first()
     db.close()
     if not user_record:
         return None
-    from werkzeug.security import check_password_hash
-    if check_password_hash(user_record.password_hash, password):
+    if user_record.password_hash and check_password_hash(user_record.password_hash, password):
         user = User()
         user.id = user_record.username
         return user
@@ -119,12 +123,14 @@ def login():
     password = request.form.get('pw')
     if not username or not password:
             return render_template('login.html', error="Username and password are required")
+    if not is_safe_username(username):
+        return render_template('login.html', error="Login failed: incorrect username or password")
     # Load user record from database
     db = SessionLocal()
-    user_record = db.query(UserDetails).filter_by(username=username).first()
+    user_record = db.query(UserDetails).filter_by(username=username, is_guest=False).first()
     db.close()
     # If record exists and password is correct Log in
-    if user_record and check_password_hash(user_record.password_hash, password):
+    if user_record and user_record.password_hash and check_password_hash(user_record.password_hash, password):
         print("SUCCESS LOGGING IN")
         user = User()
         user.id = user_record.username
@@ -142,10 +148,15 @@ def register():
     # Check if user tried to register without filling everything out
     if not username or not password:
         return render_template('register.html', error="Username and password are required")
+    if not is_valid_new_username(username):
+        return render_template(
+            'register.html',
+            error="Please choose a different username. Try a username up to 50 characters long.",
+        )
     try:
         db = SessionLocal()
         # Check if username already exists
-        existing_user = db.query(Submission).filter_by(username=username).first()
+        existing_user = db.query(UserDetails).filter_by(username=username).first()
         db.close()
         if existing_user:
             return render_template('register.html', error="User already exists")
