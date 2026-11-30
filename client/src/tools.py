@@ -155,68 +155,51 @@ def allowed_file(filename):
 
 
 def run_cmd(cmd):
-    """
-    Submit a command to shell and W A I T
+    """Run a process and wait for it to finish."""
+    if not isinstance(cmd, list):
+        raise TypeError("run_cmd expects a list of arguments.")
+    return subprocess.run(
+        cmd, shell=False, stdout=subprocess.PIPE, encoding="utf-8", errors="replace"
+    )
 
-    :param cmd: Command to be executed
-    :return: subprocess is opened
-
-    """
-    p = subprocess.Popen(cmd,
-                         stdout=subprocess.PIPE,
-                         shell=True)
-    (output, err) = p.communicate()
-    output = output.decode("utf-8")
-    if "error" in output:
-        print("Written error: " + output)
-
-    p_status = p.wait()  # Critical
-
-    return output, err
-    # END OF FUNCTION
 
 def input2dnavi(in_vars, log_dir="/log/dnavi.log"):
     """
-    Function to transform user inputs into command-line usable arguments
-    for DNAvi
-    in_vars: list of tuples (arg:val)
-    :param in_dict: list of tuples (arg:val)
-    :param log_dir: str (where to write log info to)
-    :return:submit cmd
+    Turn the input paths into command-line arguments and run DNAvi.
+
+    :param in_vars: Pairs of option names and paths. Each path is passed as
+        a single argument.
+    :param log_dir: Path to the error log, relative to the client directory.
+    :return: A tuple containing an empty string and either None on success
+        or an error message on failure.
     """
-
-
     ##############################################################################
     # !!! CRITICAL Set the python executable for DNAvi (it will not know other.)
     ##############################################################################
-    OUR_PYTHON=sys.executable
-    cmd = f"{OUR_PYTHON} {DNAVI_EXE}"
+    python_executable = sys.executable
+    cmd = [python_executable, DNAVI_EXE]
+    for argument, path in in_vars:
+        cmd.extend([f"-{argument}", path])
 
-    for argument, variable in in_vars:
-        print(argument, variable)
-        cmd += f" -{argument} {variable}"
-    print(cmd)
     ##############################################################################
     # Actually run DNAvi
     ##############################################################################
-    outpt, err = run_cmd(cmd)
-    print(outpt)
+    result = run_cmd(cmd)
+    output = result.stdout
+    print(output)
 
     ##############################################################################
     # Require the SUCCESS_TOKEN (a string) to not throw the error.
     ##############################################################################
-    if SUCCESS_TOKEN not in outpt:
-        error = outpt
+    if result.returncode != 0 or SUCCESS_TOKEN not in output:
+        error = output or f"DNAvi exited with status {result.returncode}."
         # Save error to log file
-        abs_dirname = os.path.dirname(os.path.abspath(__file__))
-        with open(f"{abs_dirname.rsplit('src', 1)[0]}{log_dir}", "w") as text_file:
+        log_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), log_dir.lstrip("/"))
+        with open(log_path, "w", encoding="utf-8") as text_file:
             text_file.write(error)
-        text_file.close()
-        error_msg = f"--- Error occured: {outpt}, also see {log_dir}."
-        return "", error_msg
+        return "", f"--- Error occurred: {error}, also see {log_dir}."
 
-    elif SUCCESS_TOKEN in outpt:
-        return "", None # set error to None
+    return "", None # set error to None
     # END OF FUNCTION
 
 

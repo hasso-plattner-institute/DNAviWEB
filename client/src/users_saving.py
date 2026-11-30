@@ -12,7 +12,7 @@ GUEST_ID_PATTERN = re.compile(r"guest_[0-9a-f]{32}")
 
 def is_safe_username(username):
     """
-    Check that a username is safe.
+    Check that a username is safe in log in.
     """
     return (
         isinstance(username, str)
@@ -23,7 +23,9 @@ def is_safe_username(username):
 
 
 def is_valid_new_username(username):
-    """Allow simple account names and reserve the guest prefix."""
+    """
+    Allow new usernames with specific characters and not starting with guest_.
+    """
     return (
         isinstance(username, str)
         and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,49}", username) is not None
