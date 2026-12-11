@@ -37,7 +37,7 @@ from .src.client_constants import UPLOAD_FOLDER, DOWNLOAD_FOLDER, MAX_CONT_LEN, 
     EXAMPLE_META, LADDER_DICT, STATIC_DIR, REPORT_COLUMNS, VM1_API_URL, VM1_CERT_PATH
 from .src.errors import secure_error
 from .src.tools import allowed_file, file2pdf, input2dnavi, get_result_files, move_dnavi_files
-from .src.users_saving import get_username, is_safe_username, is_valid_new_username, save_user
+from .src.users_saving import get_username, is_safe_username, is_valid_new_username, save_user, is_safe_password
 
 ###############################################################################
 # CONFIGURE APP
@@ -96,7 +96,7 @@ def user_loader(username):
 def request_loader(request):
     username = request.form.get('username')
     password = request.form.get('pw')
-    if not is_safe_username(username) or not password:
+    if not is_safe_username(username) or not is_safe_password(password) or not password:
         return None
     db = SessionLocal()
     user_record = db.query(UserDetails).filter_by(username=username, is_guest=False).first()

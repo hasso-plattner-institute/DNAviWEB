@@ -21,6 +21,18 @@ def is_safe_username(username):
         and not any(character in username for character in ("/", "\\", "\0"))
     )
 
+def is_safe_password(password):
+    """
+    Check that a password is safe in log in.
+    """
+    return (
+        isinstance(password, str)
+        and 0 < len(password) <= 50
+        and password not in {".", ".."}
+        and not any(character in password for character in ("/", "\\", "\0"))
+    )
+
+
 
 def is_valid_new_username(username):
     """
