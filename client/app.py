@@ -92,6 +92,7 @@ def user_loader(username):
     user = User()
     user.id = user_record.username
     return user
+
 @login_manager.request_loader
 def request_loader(request):
     username = request.form.get('username')
@@ -123,12 +124,14 @@ def login():
     password = request.form.get('pw')
     if not username or not password:
             return render_template('login.html', error="Username and password are required")
-    if not is_safe_username(username):
+    if not is_safe_username(username) or not is_safe_password(password):
         return render_template('login.html', error="Login failed: incorrect username or password")
+
     # Load user record from database
     db = SessionLocal()
     user_record = db.query(UserDetails).filter_by(username=username, is_guest=False).first()
     db.close()
+
     # If record exists and password is correct Log in
     if user_record and user_record.password_hash and check_password_hash(user_record.password_hash, password):
         print("SUCCESS LOGGING IN")
